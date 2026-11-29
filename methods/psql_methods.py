@@ -877,6 +877,8 @@ def add_task(chat_id = None  , date_plan = None , dict_user_data = None):
         cur.close()
         
     except:
+        #откатываем транзакцию, иначе соединение зависнет и все следующие запросы будут падать
+        conn.rollback()
         cur.close()
         response['text'] = 'Что-то пошло не так, не получилось записать...'
 
@@ -930,6 +932,8 @@ def check_task(chat_id = None  , command = None , dict_user_data = None):
 
 
     except:
+        #откатываем транзакцию, иначе соединение зависнет и все следующие запросы будут падать
+        conn.rollback()
         cur.close()
         response['text'] = 'Что-то пошло не так, не получилось записать...'
 
@@ -974,6 +978,8 @@ def move_to_tomorrow(chat_id = None , dict_user_data = None):
         cur.close()
         response['text'] = 'Неважные дела пересены на завтра, расслабтесь сегодня! ' + emoji('руки_вверх') + emoji('руки_вверх') + emoji('руки_вверх')
     except:
+        #откатываем транзакцию, иначе соединение зависнет и все следующие запросы будут падать
+        conn.rollback()
         cur.close()
         response['text'] = 'Что-то пошло не так, не получилось записать...'
 
@@ -1003,6 +1009,8 @@ def complete_tasks(chat_id = None , dict_user_data = None):
         cur.close()
         response['text'] = 'Все задачи на сегодня выполнены! ' + emoji('руки_вверх') + emoji('руки_вверх') + emoji('руки_вверх')
     except:
+        #откатываем транзакцию, иначе соединение зависнет и все следующие запросы будут падать
+        conn.rollback()
         cur.close()
         response['text'] = 'Что-то пошло не так, не получилось обновить задачи...'
 
@@ -1034,6 +1042,8 @@ def add_activity(chat_id = None , activity_type = None , activity_from = 'telegr
         response['text'] = 'Записано! ' + emoji('галочка') + ' Активность "' + activity_type + '" засчитана в колесо баланса этой недели. Что-то еще?'
 
     except:
+        #откатываем транзакцию, иначе соединение зависнет и все следующие запросы будут падать
+        conn.rollback()
         cur.close()
         response['text'] = 'Что-то пошло не так, не получилось записать...'
 
