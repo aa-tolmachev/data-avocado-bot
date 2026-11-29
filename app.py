@@ -51,7 +51,8 @@ application.add_url_rule('/check_params', 'check_params', check_params, methods=
 @application.route("/set_webhook")
 def webhook():
     url = api + token + '/setWebhook'
-    print(url)
+    #в лог без токена
+    print(url.replace(token, '***'))
     
     params = {'url' : os.getenv('TELEGRAM_WEBHOOK_URL')
     }

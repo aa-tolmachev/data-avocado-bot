@@ -8,6 +8,10 @@ from datetime import datetime
 from datetime import timedelta
 
 
+#максимальная длина дела - колонка public.tasks.task VARCHAR(200)
+max_task_len = 200
+
+
 #кнопки с датами - сегодня и следующие 6 дней (только число, например 16 ... 22 или 30, 31, 1, 2)
 def keyboard_days():
     today = datetime.now()
@@ -63,8 +67,13 @@ def main(command = None , chat_id = None, dict_user_data = None,json_update = No
         
         #4->1->1 указываем дату
         elif state_info_1 == 'Записать дело' and state_info_2 is None:
-            r = psql_methods.insert_state_info(chat_id = chat_id , state_info = command , state_id = 2)
             text = 'Ясно-понятно, запомнил! Укажите, в какую дату необходимо сделать данное дело? В формате -> 22.03.1990'
+            #длинное дело не влезет в базу - обрезаем и предупреждаем
+            task_name = command
+            if len(task_name) > max_task_len:
+                task_name = task_name[:max_task_len]
+                text = 'Дело длинное, больше ' + str(max_task_len) + ' символов - сохраню только начало:\n\n' + task_name + '\n\n' + text
+            r = psql_methods.insert_state_info(chat_id = chat_id , state_info = task_name , state_id = 2)
             reply_markup = {'keyboard': [keyboard_days(),['сегодня'],['меню']], 'resize_keyboard': True, 'one_time_keyboard': True}
 
 
