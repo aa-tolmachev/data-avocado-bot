@@ -8,15 +8,32 @@ from dicts import meta_info
 #первое знакомство с пользователем
 def welcome(chat_id = None , json_update = None):
     r = psql_methods.new_user(chat_id , json_update)
-    text = emoji('фанфары') + 'Добрый день! \n' 
-    text += 'Я веду домашний бюджет и напоминаю об делах и плановых тратах в течение месяца. \n'
-    text += 'Я развиваюсь в свободное время, потом будет интереснее. \n'
+    #повторный /start у старого пользователя тоже ведет на кнопку "Записать дело" - ставим состояние старта
+    r = psql_methods.last_state(chat_id, '/start')
+    text = emoji('колокольчик') + ' Привет! Я помогу не забывать о делах.\n\n'
+    text += 'Запишите задачу и выберите дату - утром в этот день я пришлю список дел. '
+    text += 'Не успели сделать - сам перенесу на следующий день.\n\n'
+    text += 'Как это выглядит:\n\n'
+    text += emoji('человек') + ' Оплатить интернет\n'
+    text += emoji('календарь') + ' Дата: 20 декабря\n\n'
+    text += 'Утром 20 декабря:\n'
+    text += emoji('робот') + ' Сегодня есть запланированные дела:\n'
+    text += '1: Оплатить интернет\n\n'
+    text += 'Попробуйте - нажмите «Записать дело» ' + emoji('палец вниз')
+    reply_markup = {'keyboard': [['Записать дело']], 'resize_keyboard': True, 'one_time_keyboard': True}
 
-    text += 'Например - вы можете ннаписать Дело и в нужную дату я буду вам напоминать о нем, чтобы не забыли \n'
-    text += 'или вы можете ннаписать Плановую трату и за день я буду напоминать о ней. \n\n'
+    return text , reply_markup
 
-    text += 'Сначала заведите свой кошелек и начните получать удовольствие!' + emoji('банкноты')
-    reply_markup = {'keyboard': [['Создать кошелек']], 'resize_keyboard': True, 'one_time_keyboard': False}
+
+#первое дело сразу после старта: заводим все нужное (кошелек) и переходим в сценарий записи дела
+def first_task(chat_id = None , command = None):
+    r = psql_methods.make_wallet(chat_id)
+    #дальше ведет обычный сценарий Дела -> Записать дело (dialog_branch/task.py 4->1->1)
+    r = psql_methods.last_state(chat_id, 'Дела')
+    r = psql_methods.insert_state_info(chat_id = chat_id , state_info = 'Записать дело' , state_id = 1)
+    text = 'Напишите, что нужно сделать. Например: Оплатить интернет\n\n'
+    text += 'Если дело очень важное - поставьте "!" в начале.'
+    reply_markup = {'keyboard': [['меню']], 'resize_keyboard': True, 'one_time_keyboard': True}
 
     return text , reply_markup
 
@@ -57,6 +74,9 @@ def main(command = None , chat_id = None , json_update = None, dict_user_data = 
     #список стартовых команд 
     if 'start' in command:
         text , reply_markup = welcome(chat_id = chat_id , json_update = json_update)
+
+    elif command == 'Записать дело':
+        text , reply_markup = first_task(chat_id = chat_id , command = command)
 
     elif 'Создать кошелек' in command:
         text = wallet_create(chat_id = chat_id , command = command)
