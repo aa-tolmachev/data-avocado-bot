@@ -25,7 +25,7 @@ def main(command = None , chat_id = None, dict_user_data = None,json_update = No
 
     #5 - Интеграции
     if 'integrations' in command:
-        r = psql_methods.last_state(chat_id,command)
+        r = psql_methods.last_state(chat_id, '/integrations')
         text = 'Здесь хранятся все возможные интеграции с внешними сервисами' + '\n'
         text += 'здесь можно подключить или впоследствии отключить интеграции,' + '\n'
         text += 'жмакай по интересным кнопулькам и смотри возможные интеграции и зачем они нужны.' + emoji('карандаш')

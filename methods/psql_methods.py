@@ -6,6 +6,7 @@ from datetime import datetime
 from datetime import timedelta
 from time import sleep
 import psycopg2
+from psycopg2.extensions import register_adapter, AsIs
 from pandas import DataFrame
 import pandas as pd
 import numpy as np
@@ -17,6 +18,10 @@ token = access.token()
 api = access.api()
 d_google_maps_api = access.google_maps_api_key()
 PSQL_heroku_keys = access.PSQL_heroku_keys()
+
+#id из pandas приходят как numpy-типы - учим psycopg2 передавать их параметрами запроса
+register_adapter(np.int64, AsIs)
+register_adapter(np.float64, AsIs)
 
 #создаем подключение к PSQL
 conn = psycopg2.connect("dbname='%(dbname)s' port='%(port)s' user='%(user)s' host='%(host)s' password='%(password)s'" % PSQL_heroku_keys)
@@ -49,11 +54,11 @@ def new_user(chat_id = None , json_update = None):
     # создаем запрос
     cur = conn.cursor()
     #проверяем, что пользователя ранее не было
-    cur.execute("SELECT * from public.user where chat_id = %(chat_id)s" % {'chat_id' : chat_id} )
+    cur.execute("SELECT * from public.user where chat_id = %s", (chat_id,))
     #если записи не было - создаем
     if cur.statusmessage[-3:] == 'T 0':
         #создаем запись в строчке последнего шага
-        cur.execute("INSERT INTO public.state (chat_id , current_state)  VALUES (%(chat_id)s, '/start')" % {'chat_id' : chat_id} )
+        cur.execute("INSERT INTO public.state (chat_id , current_state)  VALUES (%s, '/start')", (chat_id,))
         conn.commit()
 
         #собираем данные от телеграмма
@@ -76,7 +81,10 @@ def new_user(chat_id = None , json_update = None):
         now = datetime.now()
         created_at = now_str()
         last_message_at = created_at
-        cur.execute("INSERT INTO public.user (chat_id,first_name,last_name,created_at,last_message_at,telegram_username)  VALUES (%(chat_id)s, '%(first_name)s','%(last_name)s','%(created_at)s','%(last_message_at)s', '%(telegram_username)s')" % {'chat_id' : chat_id , 'first_name' : first_name , 'last_name' : last_name , 'created_at' : created_at , 'last_message_at' : last_message_at, 'telegram_username' : telegram_username} )
+        #данные пользователя передаем параметрами - имя с апострофом (O'Brien) не ломает запрос
+        #длины - по колонкам public.user (first_name, last_name VARCHAR(20), telegram_username VARCHAR(100))
+        cur.execute("INSERT INTO public.user (chat_id,first_name,last_name,created_at,last_message_at,telegram_username)  VALUES (%s, %s, %s, %s, %s, %s)",
+                    (chat_id, str(first_name)[:20], str(last_name)[:20], created_at, last_message_at, str(telegram_username)[:100]))
         conn.commit()
     cur.close()
 
@@ -88,23 +96,23 @@ def last_state(chat_id = None , state = None ):
     # создаем запрос
     cur = conn.cursor()
     #проверяем, что пользователя ранее не было
-    cur.execute("SELECT * from public.state where chat_id = %(chat_id)s" % {'chat_id' : chat_id} )
+    cur.execute("SELECT * from public.state where chat_id = %s", (chat_id,))
     #получаем время записи
     now = datetime.now()
     message_at = now_str()
     #если запись есть - записываем состояние
     if cur.statusmessage[-3:] != 'T 0':
         #обновляем запись в строчке последнего шага
-        cur.execute("UPDATE public.state  SET current_state = '%(state)s' WHERE chat_id  = %(chat_id)s" % {'state' : state, 'chat_id' : chat_id}  )
+        cur.execute("UPDATE public.state  SET current_state = %s WHERE chat_id  = %s", (state, chat_id))
         conn.commit()
-        cur.execute("UPDATE public.user  SET last_message_at = '%(message_at)s' WHERE chat_id  = %(chat_id)s" % {'message_at' : message_at, 'chat_id' : chat_id}  )
+        cur.execute("UPDATE public.user  SET last_message_at = %s WHERE chat_id  = %s", (message_at, chat_id))
         conn.commit()
     #если записи не было - создаем
     elif cur.statusmessage[-3:] == 'T 0':
         #создаем запись в строчке последнего шага
-        cur.execute("INSERT INTO public.state (chat_id , current_state)  VALUES (%(chat_id)s, '%(state)s')" % {'chat_id' : chat_id , 'state' : state} )
+        cur.execute("INSERT INTO public.state (chat_id , current_state)  VALUES (%s, %s)", (chat_id, state))
         conn.commit()
-        cur.execute("UPDATE public.user  SET last_message_at = '%(message_at)s' WHERE chat_id  = %(chat_id)s" % {'message_at' : message_at, 'chat_id' : chat_id}  )
+        cur.execute("UPDATE public.user  SET last_message_at = %s WHERE chat_id  = %s", (message_at, chat_id))
         conn.commit()
     cur.close()
 
@@ -167,23 +175,12 @@ def insert_state_info(chat_id = None , state_info = None , state_id = None):
     message_at = now_str()
     #если запись есть - записываем состояние
     if cur.statusmessage[-3:] != 'T 0':
-        #обновляем запись в строчке последнего шага
-        if state_id is None or state_id == 1:
-            cur.execute("UPDATE public.state  SET state_info_1 = '%(state_info)s' WHERE chat_id  = %(chat_id)s" % {'state_info' : state_info, 'chat_id' : chat_id}  )
+        #обновляем запись в строчке последнего шага; значение передаем параметром - кавычки в тексте не ломают запрос
+        column = 'state_info_%s' % (1 if state_id is None else int(state_id))
+        if column in ['state_info_1', 'state_info_2', 'state_info_3', 'state_info_4', 'state_info_5']:
+            cur.execute("UPDATE public.state  SET " + column + " = %s WHERE chat_id  = %s", (str(state_info), chat_id))
             conn.commit()
-        elif state_id == 2:
-            cur.execute("UPDATE public.state  SET state_info_2 = '%(state_info)s' WHERE chat_id  = %(chat_id)s" % {'state_info' : state_info, 'chat_id' : chat_id}  )
-            conn.commit()
-        elif state_id == 3:
-            cur.execute("UPDATE public.state  SET state_info_3 = '%(state_info)s' WHERE chat_id  = %(chat_id)s" % {'state_info' : state_info, 'chat_id' : chat_id}  )
-            conn.commit()
-        elif state_id == 4:
-            cur.execute("UPDATE public.state  SET state_info_4 = '%(state_info)s' WHERE chat_id  = %(chat_id)s" % {'state_info' : state_info, 'chat_id' : chat_id}  )
-            conn.commit()
-        elif state_id == 5:
-            cur.execute("UPDATE public.state  SET state_info_5 = '%(state_info)s' WHERE chat_id  = %(chat_id)s" % {'state_info' : state_info, 'chat_id' : chat_id}  )
-            conn.commit()
-        cur.execute("UPDATE public.user  SET last_message_at = '%(message_at)s' WHERE chat_id  = %(chat_id)s" % {'message_at' : message_at, 'chat_id' : chat_id}  )
+        cur.execute("UPDATE public.user  SET last_message_at = %s WHERE chat_id  = %s", (message_at, chat_id))
         conn.commit()
 
     cur.close()
@@ -203,7 +200,7 @@ def add_transaction_fact(chat_id = None , summa = None , dict_user_data = None):
         cur = conn.cursor()
         #получаем время записи
         now = now_str()
-        cur.execute("INSERT INTO public.transaction_fact (user_id,wallet_id,transaction_type,summa,date_fact) VALUES (%(user_id)s,%(wallet_id)s,'%(transaction_type)s' , %(summa)s , '%(date_fact)s')" % {'user_id' : user_id , 'wallet_id' : personal_wallet_id , 'transaction_type' : state_info_1 , 'summa' : summa , 'date_fact' : now}  )
+        cur.execute("INSERT INTO public.transaction_fact (user_id,wallet_id,transaction_type,summa,date_fact) VALUES (%s, %s, %s, %s, %s)", (user_id, personal_wallet_id, state_info_1, summa, now))
         conn.commit()
         cur.close()
 
@@ -215,7 +212,8 @@ def add_transaction_fact(chat_id = None , summa = None , dict_user_data = None):
 def add_transaction_plan(chat_id = None , summa = None , dict_user_data = None):
     #получаем данные из справочника
     once_name = dict_user_data['state_info_1']
-    plan_name = dict_user_data['state_info_2']
+    #название обрезаем до длины колонки transaction_name VARCHAR(100), иначе запись падает
+    plan_name = dict_user_data['state_info_2'][:100] if dict_user_data['state_info_2'] is not None else None
     plan_date = dict_user_data['state_info_3']
     plan_type = dict_user_data['state_info_4']
     user_id = dict_user_data['user_id']
@@ -232,7 +230,7 @@ def add_transaction_plan(chat_id = None , summa = None , dict_user_data = None):
         # создаем запрос
         cur = conn.cursor()
         #получаем время записи
-        cur.execute("INSERT INTO public.transaction_plan (user_id,wallet_id,transaction_type,transaction_name,summa,date_plan,flg_done) VALUES (%(user_id)s,%(wallet_id)s,'%(transaction_type)s','%(transaction_name)s' , %(summa)s , '%(date_plan)s' , False)" % {'user_id' : user_id , 'wallet_id' : personal_wallet_id , 'transaction_type' : plan_type , 'transaction_name' : plan_name , 'summa' : summa , 'date_plan' : plan_date}  )
+        cur.execute("INSERT INTO public.transaction_plan (user_id,wallet_id,transaction_type,transaction_name,summa,date_plan,flg_done) VALUES (%s, %s, %s, %s, %s, %s, False)", (user_id, personal_wallet_id, plan_type, plan_name, summa, plan_date))
         conn.commit()
         cur.close()
 
@@ -241,7 +239,8 @@ def add_transaction_plan(chat_id = None , summa = None , dict_user_data = None):
 def add_transaction_plan_month(chat_id = None , summa = None , dict_user_data = None):
     #получаем данные из справочника
     once_name = dict_user_data['state_info_1']
-    plan_name = dict_user_data['state_info_2']
+    #название обрезаем до длины колонки transaction_name VARCHAR(100), иначе запись падает
+    plan_name = dict_user_data['state_info_2'][:100] if dict_user_data['state_info_2'] is not None else None
     plan_day = dict_user_data['state_info_3']
     plan_type = dict_user_data['state_info_4']
     user_id = dict_user_data['user_id']
@@ -258,7 +257,7 @@ def add_transaction_plan_month(chat_id = None , summa = None , dict_user_data = 
         # создаем запрос
         cur = conn.cursor()
         #получаем время записи
-        cur.execute("INSERT INTO public.month_transaction_plan (user_id,wallet_id,day,transaction_name,transaction_type,summa) VALUES (%(user_id)s,%(wallet_id)s, %(plan_day)s,'%(transaction_name)s','%(transaction_type)s' , %(summa)s  )" % {'user_id' : user_id , 'wallet_id' : personal_wallet_id , 'transaction_type' : plan_type , 'transaction_name' : plan_name , 'summa' : summa , 'plan_day' : plan_day}  )
+        cur.execute("INSERT INTO public.month_transaction_plan (user_id,wallet_id,day,transaction_name,transaction_type,summa) VALUES (%s, %s, %s, %s, %s, %s)", (user_id, personal_wallet_id, int(plan_day), plan_name, plan_type, summa))
         conn.commit()
         cur.close()
 
@@ -869,10 +868,7 @@ def add_task(chat_id = None  , date_plan = None , dict_user_data = None):
 
         #получаем время записи
         #если дело важное записываем флаг flg_main = True иначе flg_main = False
-        if is_main_task:
-            cur.execute("INSERT INTO public.tasks (user_id ,task , date_task , flg_done, flg_main) VALUES (%(user_id)s,'%(task_name)s','%(date_plan)s',False,True)" % {'user_id' : user_id , 'task_name' : task_name , 'date_plan' : date_plan }  )
-        else:
-            cur.execute("INSERT INTO public.tasks (user_id ,task , date_task , flg_done, flg_main) VALUES (%(user_id)s,'%(task_name)s','%(date_plan)s',False,False)" % {'user_id' : user_id , 'task_name' : task_name , 'date_plan' : date_plan }  )
+        cur.execute("INSERT INTO public.tasks (user_id ,task , date_task , flg_done, flg_main) VALUES (%s, %s, %s, False, %s)", (user_id, task_name, date_plan, is_main_task))
         conn.commit()
         cur.close()
         
@@ -1058,18 +1054,18 @@ def add_external_app(chat_id = None  , external_app = None , external_app_token 
     # создаем запрос
     cur = conn.cursor()
     #проверяем, что пользователя ранее не было
-    cur.execute("SELECT * from public.external_token where user_id = %(user_id)s and external_app = '%(external_app)s'" % {'user_id' : user_id , 'external_app':external_app} )
+    cur.execute("SELECT * from public.external_token where user_id = %s and external_app = %s", (user_id, external_app))
     #получаем время записи
     now = datetime.now()
     message_at = now_str()
     #если запись есть - обновляем токен
     if cur.statusmessage[-3:] != 'T 0':
         #обновляем токен
-        cur.execute("UPDATE public.external_token  SET external_app_token = '%(external_app_token)s' , date_update = '%(message_at)s' WHERE user_id  = %(user_id)s and external_app = '%(external_app)s'" % {'external_app_token' : external_app_token, 'user_id' : user_id , 'message_at':message_at , 'external_app':external_app}  )
+        cur.execute("UPDATE public.external_token  SET external_app_token = %s , date_update = %s WHERE user_id  = %s and external_app = %s", (external_app_token, message_at, user_id, external_app))
         conn.commit()
     #есле ранее не было такого аппа у пользователя или пользователя вообще то записываем
     else:
-        cur.execute("INSERT INTO public.external_token (user_id , external_app,external_app_token,date_update)  VALUES (%(user_id)s, '%(external_app)s','%(external_app_token)s','%(message_at)s')" % {'external_app_token' : external_app_token, 'user_id' : user_id , 'message_at':message_at , 'external_app':external_app}  )
+        cur.execute("INSERT INTO public.external_token (user_id , external_app,external_app_token,date_update)  VALUES (%s, %s, %s, %s)", (user_id, external_app, external_app_token, message_at))
         conn.commit()
 
 

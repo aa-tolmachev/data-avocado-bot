@@ -53,7 +53,7 @@ def main(command = None , chat_id = None, dict_user_data = None,json_update = No
 
     #4 - Дела
     if 'Дела' in command:
-        r = psql_methods.last_state(chat_id,command)
+        r = psql_methods.last_state(chat_id, 'Дела')
         text = 'Да да, слушаю. Что с делами?'
         reply_markup = {'keyboard': [['Записать дело'],['Список дел']], 'resize_keyboard': True, 'one_time_keyboard': False}
 

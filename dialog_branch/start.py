@@ -23,7 +23,7 @@ def welcome(chat_id = None , json_update = None):
 
 #справочная информация
 def start_help(chat_id = None, command = None):
-    r = psql_methods.last_state(chat_id,command)
+    r = psql_methods.last_state(chat_id, '/help')
     text = 'Привет!' +  emoji('фанфары') + '\n'
     text += 'Что я понимаю: \n'
     text += 'Кошелек - работа с кошельком, формирование фактических и плановых трат \n'
@@ -35,7 +35,7 @@ def start_help(chat_id = None, command = None):
 
 #создание кошелька для пользователя
 def wallet_create(chat_id = None , command = None):
-    r = psql_methods.last_state(chat_id,command)
+    r = psql_methods.last_state(chat_id, 'Создать кошелек')
     r = psql_methods.make_wallet(chat_id)
     text = r['text']
 
@@ -43,7 +43,7 @@ def wallet_create(chat_id = None , command = None):
 
 #возврат в главное меню
 def menu(chat_id=None , command=None):
-    r = psql_methods.last_state(chat_id,command)
+    r = psql_methods.last_state(chat_id, 'меню')
     r = psql_methods.clear_state(chat_id = chat_id)
     text = 'Окей!' + emoji('thumbs_up') + ' Что хотим сделать?'
 
