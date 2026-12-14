@@ -40,6 +40,18 @@
   .sys details summary { cursor: pointer; }
   .sys pre { white-space: pre-wrap; font-size: 11px; max-height: 260px; overflow: auto; color: #ddd; }
   .divider { align-self: center; color: var(--muted); font-size: 12px; background: rgba(0,0,0,.25); padding: 2px 10px; border-radius: 10px; }
+  /* карточка "Что умеет этот бот?" в пустом чате (BotFather -> Edit Description) */
+  #about { margin: auto; max-width: 300px; background: var(--bubble-in); border-radius: 14px; padding: 14px 16px; white-space: pre-wrap; text-align: center; }
+  #about b { display: block; margin-bottom: 8px; }
+  .msg a.mention, #about a.mention, #profile a.mention { color: var(--accent); text-decoration: none; }
+  #header { cursor: pointer; }
+  #profile { position: absolute; top: 61px; left: 0; width: 440px; background: var(--panel); border-bottom: 1px solid var(--border);
+             padding: 16px; z-index: 5; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  #profile .big { width: 72px; height: 72px; border-radius: 50%; background: #4a7c3a; display: grid; place-items: center; font-size: 40px; margin: 0 auto 8px; }
+  #profile .name { text-align: center; font-weight: 600; font-size: 17px; }
+  #profile .sub { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+  #profile .label { color: var(--muted); font-size: 12px; }
+  #menuBtn { background: var(--btn); border: none; border-radius: 14px; padding: 4px 10px; font-size: 13px; }
   .typing { align-self: flex-start; color: var(--muted); font-size: 13px; padding: 4px 10px; }
 
   #composer { background: var(--panel); border-top: 1px solid var(--border); }
@@ -84,15 +96,17 @@
 </head>
 <body>
 
-<div id="phone">
+<div id="phone" style="position: relative">
   <div id="header">
     <div id="avatar">🥑</div>
-    <div id="title"><b>Data Avocado Bot</b><span id="status">бот · локальный симулятор</span></div>
+    <div id="title"><b id="botName"></b><span id="status">бот · локальный симулятор</span></div>
   </div>
+  <div id="profile" hidden></div>
   <div id="messages"></div>
   <div id="composer">
     <div id="keyboard" hidden></div>
     <div id="inputRow" hidden>
+      <button id="menuBtn" title="Команды бота (BotFather -> Edit Commands)" hidden>☰ Меню</button>
       <input id="input" placeholder="Сообщение" autocomplete="off">
       <button class="icon" id="kbToggle" title="Показать/скрыть клавиатуру бота" hidden>⌨️</button>
       <button class="icon" id="sendBtn" title="Отправить">➤</button>
@@ -123,6 +137,17 @@
 </div>
 
 <script>
+// ===== настройки бота из BotFather (/mybots -> Edit Bot) - показываются до нажатия "Старт" =====
+const BOT_PROFILE = {
+  name: 'Домашний советник',                       // Edit Name - шапка чата
+  about: 'Персональный помощник в личных делах. По любым вопросам пишите @aa_tolmachev',  // Edit About - профиль бота
+  description: 'Персональный помощник в личных делах. \n\n' +    // Edit Description - карточка в пустом чате
+    'Записывайте напоминания и бот напомнит вам, а также будет помогать вести статистику вашей активности и помогать вам!\n\n' +
+    'По любым вопросам пишите @aa_tolmachev',
+  // Edit Commands - кнопка "Меню" у поля ввода: [{command: '/start', description: '...'}]
+  commands: [],
+};
+
 const $ = (id) => document.getElementById(id);
 const HISTORY_KEY = 'avocado_local_chat';
 let history = [];          // [{kind:'out'|'in'|'photo'|'sys', ...}]
@@ -137,7 +162,8 @@ const now = () => new Date().toLocaleTimeString('ru-RU', {hour: '2-digit', minut
 function linkify(text) {
   return esc(text)
     .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
-    .replace(/(^|[\s(])(\/[a-zA-Z_][a-zA-Z0-9_]*)/g, '$1<a class="cmd" data-cmd="$2">$2</a>');
+    .replace(/(^|[\s(])(\/[a-zA-Z_][a-zA-Z0-9_]*)/g, '$1<a class="cmd" data-cmd="$2">$2</a>')
+    .replace(/(^|[\s(])@([a-zA-Z0-9_]{5,})/g, '$1<a class="mention" href="https://t.me/$2" target="_blank" rel="noopener">@$2</a>');
 }
 
 function renderMessage(m) {
@@ -167,6 +193,12 @@ function renderMessage(m) {
 function renderAll() {
   $('messages').innerHTML = '';
   history.forEach(renderMessage);
+  if (!history.length) {
+    const card = document.createElement('div');
+    card.id = 'about';
+    card.innerHTML = '<b>Что умеет этот бот?</b>' + linkify(BOT_PROFILE.description);
+    $('messages').appendChild(card);
+  }
   scrollDown();
   renderComposer();
 }
@@ -179,6 +211,7 @@ function renderComposer() {
   const started = history.length > 0;
   $('startBtn').hidden = started;
   $('inputRow').hidden = !started;
+  $('menuBtn').hidden = !BOT_PROFILE.commands.length;
   const kb = $('keyboard');
   kb.innerHTML = '';
   $('kbToggle').hidden = !keyboard;
@@ -193,8 +226,9 @@ function renderComposer() {
         const btn = document.createElement('button');
         btn.textContent = label;
         btn.onclick = () => {
+          const text = keyboard.menu ? label.split(' — ')[0] : label;
           if (keyboard.oneTime) kbVisible = false;
-          send(label);
+          send(text);
         };
         r.appendChild(btn);
       });
@@ -296,6 +330,17 @@ function renderDebug(res) {
 
 /* ---------- события ---------- */
 $('startBtn').onclick = () => send('/start');
+$('botName').textContent = BOT_PROFILE.name;
+$('header').onclick = () => {
+  $('profile').innerHTML = `<div class="big">🥑</div><div class="name">${esc(BOT_PROFILE.name)}</div><div class="sub">бот</div>
+    <div class="label">О себе</div><div>${linkify(BOT_PROFILE.about)}</div>`;
+  $('profile').hidden = !$('profile').hidden;
+};
+$('menuBtn').onclick = () => {
+  // как в Telegram: список команд, по клику команда отправляется
+  keyboard = {rows: BOT_PROFILE.commands.map((c) => [c.command + (c.description ? ' — ' + c.description : '')]), oneTime: true, menu: true};
+  kbVisible = true; renderComposer();
+};
 $('sendBtn').onclick = () => { send($('input').value); $('input').value = ''; };
 $('input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { send($('input').value); $('input').value = ''; }
