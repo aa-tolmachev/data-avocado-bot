@@ -50,7 +50,8 @@ def meta(chat_id = None , command = None ,dict_user_data= None):
         meta_path = 'integration'
 
     #определяем стартовые команды команды из любого места
-    elif re.match(start_commands, command):
+    #"Записать дело" сразу после /start - первое дело нового пользователя (в остальных местах это кнопка ветки Дела)
+    elif re.match(start_commands, command) or (last_state == '/start' and command == 'Записать дело'):
         meta_path = 'start'
 
     #определяем кошелек
