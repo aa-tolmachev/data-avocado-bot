@@ -28,7 +28,7 @@ def main(command = None , chat_id = None, dict_user_data = None,json_update = No
    #2 - отчеты
     #отчеты по кошельку
     if 'Отчеты' in command:
-        r = psql_methods.last_state(chat_id,command)
+        r = psql_methods.last_state(chat_id, 'Отчеты')
         text = 'Какой отчет построить?'
         reply_markup = {'keyboard': [['Траты - месяц назад'],['Траты - текущий месяц']], 'resize_keyboard': True, 'one_time_keyboard': False}
 

@@ -39,7 +39,7 @@ def main(command = None , chat_id = None, dict_user_data = None,json_update = No
 
     #6 - Активности
     if 'Активности' in command:
-        r = psql_methods.last_state(chat_id,command)
+        r = psql_methods.last_state(chat_id, 'Активности')
         text = 'Что за прекрасную активность ты хочешь записать?'
         reply_markup = markup_activities
 

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Avocado Bot — локальный симулятор</title>
+<style>
+  :root {
+    --bg: #0e1621; --panel: #17212b; --header: #17212b; --bubble-in: #182533; --bubble-out: #2b5278;
+    --text: #f5f5f5; --muted: #708499; --accent: #5eb5f7; --btn: #2b5278; --btn-hover: #3a6a98;
+    --err: #e5534b; --warn: #d29922; --border: #0b121a;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: #0a0f15; color: var(--text); height: 100vh; display: flex; overflow: hidden; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+
+  /* ---------- чат ---------- */
+  #phone { width: 440px; min-width: 360px; display: flex; flex-direction: column; background: var(--bg);
+           border-right: 1px solid var(--border); }
+  #header { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--header);
+            border-bottom: 1px solid var(--border); }
+  #avatar { width: 40px; height: 40px; border-radius: 50%; background: #4a7c3a; display: grid; place-items: center; font-size: 22px; }
+  #title b { display: block; }
+  #title span { color: var(--muted); font-size: 13px; }
+  #messages { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .msg { max-width: 82%; padding: 7px 11px 6px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; position: relative; }
+  .msg.in { background: var(--bubble-in); align-self: flex-start; border-bottom-left-radius: 4px; }
+  .msg.out { background: var(--bubble-out); align-self: flex-end; border-bottom-right-radius: 4px; }
+  .msg .time { font-size: 11px; color: var(--muted); float: right; margin: 6px 0 -4px 10px; }
+  .msg.out .time { color: #9cc3e6; }
+  .msg a { color: var(--accent); }
+  .msg a.cmd { text-decoration: none; cursor: pointer; }
+  .msg img { max-width: 100%; border-radius: 8px; display: block; }
+  .msg.photo { padding: 3px; }
+  .msg .tg-warn { color: var(--warn); font-size: 12px; margin-top: 4px; white-space: normal; }
+  .sys { align-self: center; max-width: 92%; font-size: 13px; padding: 6px 10px; border-radius: 10px;
+         background: rgba(229, 83, 75, .15); border: 1px solid rgba(229, 83, 75, .5); color: #ffb3ad; }
+  .sys details summary { cursor: pointer; }
+  .sys pre { white-space: pre-wrap; font-size: 11px; max-height: 260px; overflow: auto; color: #ddd; }
+  .divider { align-self: center; color: var(--muted); font-size: 12px; background: rgba(0,0,0,.25); padding: 2px 10px; border-radius: 10px; }
+  .typing { align-self: flex-start; color: var(--muted); font-size: 13px; padding: 4px 10px; }
+
+  #composer { background: var(--panel); border-top: 1px solid var(--border); }
+  #inputRow { display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
+  #input { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font: inherit; padding: 6px 4px; }
+  .icon { background: none; border: none; color: var(--muted); font-size: 20px; padding: 4px 6px; border-radius: 6px; }
+  .icon:hover { color: var(--accent); }
+  .icon.active { color: var(--accent); }
+  #startBtn { width: 100%; padding: 14px; background: none; border: none; color: var(--accent); font-weight: 600;
+              letter-spacing: .5px; border-top: 1px solid var(--border); }
+  #startBtn:hover { background: rgba(94, 181, 247, .08); }
+  #keyboard { padding: 6px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); max-height: 45vh; overflow-y: auto; }
+  #keyboard .row { display: flex; gap: 6px; }
+  #keyboard .row button { flex: 1; background: var(--btn); border: none; border-radius: 8px; padding: 11px 6px; min-height: 42px; }
+  #keyboard .row button:hover { background: var(--btn-hover); }
+
+  /* ---------- отладка ---------- */
+  #debug { flex: 1; overflow-y: auto; padding: 16px 20px; background: #0f151c; font-size: 13px; }
+  #debug h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
+  #debug h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 18px 0 6px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .toolbar button { background: #1f2b38; border: 1px solid #2c3b4b; border-radius: 6px; padding: 6px 12px; font-size: 13px; }
+  .toolbar button:hover { border-color: var(--accent); }
+  .toolbar button.danger:hover { border-color: var(--err); color: #ffb3ad; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .kv code, td code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .null { color: #4b5b6b; font-style: italic; }
+  table { border-collapse: collapse; width: 100%; margin-top: 4px; }
+  th, td { text-align: left; border-bottom: 1px solid #1d2733; padding: 4px 8px 4px 0; vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  details.tbl { margin: 4px 0; }
+  details.tbl summary { cursor: pointer; padding: 3px 0; }
+  details.tbl summary .cnt { color: var(--muted); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #1f2b38; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .badge.err { background: rgba(229, 83, 75, .2); color: #ffb3ad; }
+  #log { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  #log div { padding: 2px 0; border-bottom: 1px solid #161f29; }
+  #log .e { color: #ffb3ad; }
+  .hint { color: var(--muted); line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<div id="phone">
+  <div id="header">
+    <div id="avatar">🥑</div>
+    <div id="title"><b>Data Avocado Bot</b><span id="status">бот · локальный симулятор</span></div>
+  </div>
+  <div id="messages"></div>
+  <div id="composer">
+    <div id="keyboard" hidden></div>
+    <div id="inputRow" hidden>
+      <input id="input" placeholder="Сообщение" autocomplete="off">
+      <button class="icon" id="kbToggle" title="Показать/скрыть клавиатуру бота" hidden>⌨️</button>
+      <button class="icon" id="sendBtn" title="Отправить">➤</button>
+    </div>
+    <button id="startBtn" hidden>НАЧАТЬ</button>
+  </div>
+</div>
+
+<div id="debug">
+  <h2>Отладка</h2>
+  <div class="toolbar">
+    <button class="danger" id="resetBtn" title="Очистить чат и базу в памяти - как новый пользователь">Новый пользователь (сброс)</button>
+  </div>
+  <p class="hint">Работает настоящий код <code>router</code> и <code>dialog_branch</code>, база и Telegram подменены заглушками в памяти.
+    Если бот упал с исключением, в чате появится красная плашка: на проде пользователь в этом случае просто не получит ответа.</p>
+
+  <h3>Последний запрос</h3>
+  <div class="kv" id="lastReq"><span>—</span><span></span></div>
+
+  <h3>public.state (сейчас)</h3>
+  <div class="kv" id="stateNow"></div>
+
+  <h3>Таблицы</h3>
+  <div id="tables"></div>
+
+  <h3>Журнал</h3>
+  <div id="log"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const HISTORY_KEY = 'avocado_local_chat';
+let history = [];          // [{kind:'out'|'in'|'photo'|'sys', ...}]
+let keyboard = null;       // текущая reply-клавиатура {rows, oneTime}
+let kbVisible = false;
+let busy = false;
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const now = () => new Date().toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'});
+
+// ссылки и /команды кликабельны, как в Telegram
+function linkify(text) {
+  return esc(text)
+    .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|[\s(])(\/[a-zA-Z_][a-zA-Z0-9_]*)/g, '$1<a class="cmd" data-cmd="$2">$2</a>');
+}
+
+function renderMessage(m) {
+  const box = $('messages');
+  let el;
+  if (m.kind === 'sys') {
+    el = document.createElement('div');
+    el.className = 'sys';
+    el.innerHTML = `<details><summary>⚠️ ${esc(m.title)}</summary><pre>${esc(m.detail || '')}</pre></details>`;
+  } else if (m.kind === 'divider') {
+    el = document.createElement('div');
+    el.className = 'divider';
+    el.textContent = m.text;
+  } else if (m.kind === 'photo') {
+    el = document.createElement('div');
+    el.className = 'msg in photo';
+    el.innerHTML = `<img src="/${esc(m.path.replace(/^\.?\//, ''))}" alt="${esc(m.path)}">`;
+  } else {
+    el = document.createElement('div');
+    el.className = 'msg ' + m.kind;
+    el.innerHTML = linkify(m.text) + `<span class="time">${m.time}</span>`
+      + (m.warn ? `<div class="tg-warn">⚠️ ${esc(m.warn)}</div>` : '');
+  }
+  box.appendChild(el);
+}
+
+function renderAll() {
+  $('messages').innerHTML = '';
+  history.forEach(renderMessage);
+  scrollDown();
+  renderComposer();
+}
+
+function scrollDown() { const b = $('messages'); b.scrollTop = b.scrollHeight; }
+
+function save() { localStorage.setItem(HISTORY_KEY, JSON.stringify({history, keyboard, kbVisible})); }
+
+function renderComposer() {
+  const started = history.length > 0;
+  $('startBtn').hidden = started;
+  $('inputRow').hidden = !started;
+  const kb = $('keyboard');
+  kb.innerHTML = '';
+  $('kbToggle').hidden = !keyboard;
+  $('kbToggle').classList.toggle('active', kbVisible);
+  kb.hidden = !(keyboard && kbVisible && started);
+  if (keyboard) {
+    keyboard.rows.forEach((row) => {
+      const r = document.createElement('div');
+      r.className = 'row';
+      row.forEach((b) => {
+        const label = typeof b === 'string' ? b : b.text;
+        const btn = document.createElement('button');
+        btn.textContent = label;
+        btn.onclick = () => {
+          if (keyboard.oneTime) kbVisible = false;
+          send(label);
+        };
+        r.appendChild(btn);
+      });
+      kb.appendChild(r);
+    });
+  }
+}
+
+// reply_markup как в Telegram: без разметки клавиатура остается прежней
+function applyMarkup(markup) {
+  if (markup == null) return;
+  if (markup.remove_keyboard) { keyboard = null; kbVisible = false; return; }
+  if (markup.keyboard) {
+    keyboard = {rows: markup.keyboard, oneTime: !!markup.one_time_keyboard};
+    kbVisible = true;
+  }
+}
+
+async function send(text) {
+  text = String(text).trim();
+  if (!text || busy) return;
+  busy = true;
+  history.push({kind: 'out', text, time: now()});
+  renderMessage(history[history.length - 1]);
+  const typing = document.createElement('div');
+  typing.className = 'typing';
+  typing.textContent = 'бот печатает…';
+  $('messages').appendChild(typing);
+  scrollDown();
+
+  let res;
+  try {
+    const r = await fetch('/api/send', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})});
+    res = await r.json();
+  } catch (e) {
+    typing.remove();
+    history.push({kind: 'sys', title: 'Сервер симулятора недоступен - запущен ли server.py?', detail: String(e)});
+    renderAll(); save(); busy = false; return;
+  }
+  await new Promise((ok) => setTimeout(ok, 250));
+  typing.remove();
+
+  res.messages.forEach((m) => {
+    if (m.type === 'photo') history.push({kind: 'photo', path: m.path});
+    else {
+      history.push({kind: 'in', text: m.text == null ? '' : String(m.text), time: now(), warn: m.telegram_error});
+      applyMarkup(m.reply_markup);
+    }
+  });
+  if (res.debug.error) {
+    const last = res.debug.error.trim().split('\n').pop();
+    history.push({kind: 'sys', title: 'Бот упал - на проде пользователь не получит ответа. ' + last, detail: res.debug.error});
+  }
+  addLog(text, res);
+  renderDebug(res);
+  renderAll(); save();
+  busy = false;
+  $('input').focus();
+}
+
+/* ---------- панель отладки ---------- */
+const logItems = [];
+function addLog(text, res) {
+  logItems.unshift({time: now(), text, meta: res.debug.meta_path, err: !!res.debug.error});
+  $('log').innerHTML = logItems.slice(0, 100).map((l) =>
+    `<div class="${l.err ? 'e' : ''}">${l.time} → <b>${esc(l.text)}</b> · ${esc(l.meta || '?')}${l.err ? ' · ИСКЛЮЧЕНИЕ' : ''}</div>`).join('');
+}
+
+const val = (v) => v === null || v === undefined ? '<span class="null">null</span>' : `<code>${esc(v)}</code>`;
+
+function renderDebug(res) {
+  if (res && res.debug) {
+    const d = res.debug;
+    const sb = d.state_before || {};
+    $('lastReq').innerHTML =
+      `<span>ветка (meta_path)</span><span><span class="badge ${d.error ? 'err' : ''}">${esc(d.meta_path || '—')}</span></span>` +
+      `<span>last_state до</span><span>${val(sb.last_state)}</span>` +
+      `<span>результат</span><span>${d.error ? '<span class="badge err">исключение</span>' : 'ок'}</span>`;
+  }
+  const db = (res && res.state ? res.state : res).db;
+  if (!db) return;
+  const st = db.state[0];
+  $('stateNow').innerHTML = st
+    ? ['current_state', 'state_info_1', 'state_info_2', 'state_info_3', 'state_info_4', 'state_info_5']
+        .map((k) => `<span>${k}</span><span>${val(st[k])}</span>`).join('')
+    : '<span class="null">строки нет — пользователь не нажал НАЧАТЬ</span><span></span>';
+
+  const open = new Set([...document.querySelectorAll('details.tbl[open]')].map((d) => d.dataset.name));
+  $('tables').innerHTML = Object.entries(db).map(([name, rows]) => {
+    const cols = rows.length ? Object.keys(rows[0]) : [];
+    const body = rows.length
+      ? `<table><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr>` +
+        rows.map((r) => `<tr>${cols.map((c) => `<td>${val(r[c])}</td>`).join('')}</tr>`).join('') + '</table>'
+      : '<div class="null">пусто</div>';
+    return `<details class="tbl" data-name="${name}" ${open.has(name) ? 'open' : ''}>
+      <summary>public.${esc(name)} <span class="cnt">(${rows.length})</span></summary>${body}</details>`;
+  }).join('');
+}
+
+/* ---------- события ---------- */
+$('startBtn').onclick = () => send('/start');
+$('sendBtn').onclick = () => { send($('input').value); $('input').value = ''; };
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { send($('input').value); $('input').value = ''; }
+});
+$('kbToggle').onclick = () => { kbVisible = !kbVisible; renderComposer(); save(); };
+$('messages').addEventListener('click', (e) => {
+  const a = e.target.closest('a.cmd');
+  if (a) send(a.dataset.cmd);
+});
+$('resetBtn').onclick = async () => {
+  const s = await (await fetch('/api/reset', {method: 'POST'})).json();
+  history = []; keyboard = null; kbVisible = false; logItems.length = 0;
+  $('log').innerHTML = ''; $('lastReq').innerHTML = '<span>—</span><span></span>';
+  save(); renderAll(); renderDebug(s);
+};
+
+(async function init() {
+  const s = await (await fetch('/api/state')).json();
+  const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || 'null');
+  // база живет в памяти сервера: после перезапуска server.py старая переписка уже не совпадает с базой
+  if (saved && saved.history.length && s.db.user.length) {
+    ({history, keyboard, kbVisible} = saved);
+  } else if (saved && saved.history.length) {
+    history = [];
+    localStorage.removeItem(HISTORY_KEY);
+  }
+  renderAll(); renderDebug(s);
+})();
+</script>
+</body>
+</html>

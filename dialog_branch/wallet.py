@@ -1,3 +1,5 @@
+import traceback
+
 from methods import psql_methods
 
 from dicts import meta_info
@@ -30,7 +32,7 @@ def main(command = None , chat_id = None, dict_user_data = None,json_update = No
     #1 кошелек
     #1->1 - выбор действия кошелька
     if 'Кошелек' in command:
-        r = psql_methods.last_state(chat_id,command)
+        r = psql_methods.last_state(chat_id, 'Кошелек')
         text = 'Что сделать с кошельком?'
         reply_markup = {'keyboard': [['Траты факт - добавить'],['Траты план - добавить'],['Траты план - список']], 'resize_keyboard': True, 'one_time_keyboard': False}
 

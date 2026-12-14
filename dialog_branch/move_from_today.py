@@ -26,7 +26,7 @@ def main(command = None , chat_id = None, dict_user_data = None,json_update = No
 
 
     if 'Все задачи выполнил' in command:
-        r = psql_methods.last_state(chat_id, command)
+        r = psql_methods.last_state(chat_id, 'Все задачи выполнил')
 
         r = psql_methods.complete_tasks(chat_id=chat_id, dict_user_data=dict_user_data)
         text = r['text']
@@ -36,7 +36,7 @@ def main(command = None , chat_id = None, dict_user_data = None,json_update = No
 
     #5 - переносим  задачи на зватра
     elif 'Перенеси неважные на завтра' in command:
-        r = psql_methods.last_state(chat_id,command)
+        r = psql_methods.last_state(chat_id, 'Перенеси неважные на завтра')
 
         r = psql_methods.move_to_tomorrow(chat_id = chat_id , dict_user_data = dict_user_data)
         text = r['text']
